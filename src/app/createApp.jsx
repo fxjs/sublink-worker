@@ -1,6 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource hono/jsx */
 import { Hono } from 'hono';
+import { appendLandingToXraySubscription, resolveOwnerLandingChain } from '../builders/helpers/landingChain.js';
 import { Layout } from '../components/Layout.jsx';
 import { Navbar } from '../components/Navbar.jsx';
 import { Form } from '../components/Form.jsx';
@@ -148,6 +149,7 @@ export function createApp(bindings = {}) {
                 baseConfig = await storage.getConfigById(configId);
             }
 
+            const landingChain = await resolveOwnerLandingChain(config);
             const builder = new ClashConfigBuilder(
                 config,
                 selectedRules,
@@ -159,7 +161,8 @@ export function createApp(bindings = {}) {
                 enableClashUI,
                 externalController,
                 externalUiDownloadUrl,
-                includeAutoSelect
+                includeAutoSelect,
+                landingChain
             );
             await builder.build();
             const userinfo = builder.getSubscriptionUserinfo();
@@ -265,6 +268,7 @@ export function createApp(bindings = {}) {
         if (!inputString) {
             return c.text('Missing config parameter', 400);
         }
+        const landingChain = await resolveOwnerLandingChain(inputString);
 
         const proxylist = inputString.split('\n');
         const finalProxyList = [];
@@ -297,7 +301,8 @@ export function createApp(bindings = {}) {
             }
         }
 
-        const finalString = finalProxyList.join('\n');
+        const finalLines = appendLandingToXraySubscription(finalProxyList, landingChain);
+        const finalString = finalLines.join('\n');
         if (!finalString) {
             return c.text('Missing config parameter', 400);
         }

@@ -7,6 +7,7 @@ import { buildSelectorMembers, buildNodeSelectMembers, buildCustomRuleMembers, u
 import { emitClashRules, sanitizeClashProxyGroups } from './helpers/clashConfigUtils.js';
 import { normalizeGroupName, findGroupIndexByName } from './helpers/groupNameUtils.js';
 import { InvalidConfigError } from '../services/errors.js';
+import { injectLandingChainIntoClashConfig } from './helpers/landingChain.js';
 
 /**
  * Check if the client supports MRS (Meta Rule Set) format
@@ -48,7 +49,7 @@ function getClashUdpValue(proxy, defaultEnabled = true) {
 }
 
 export class ClashConfigBuilder extends BaseConfigBuilder {
-    constructor(inputString, selectedRules, customRules, baseConfig, lang, userAgent, groupByCountry = false, enableClashUI = false, externalController, externalUiDownloadUrl, includeAutoSelect = true) {
+    constructor(inputString, selectedRules, customRules, baseConfig, lang, userAgent, groupByCountry = false, enableClashUI = false, externalController, externalUiDownloadUrl, includeAutoSelect = true, landingChain = null) {
         if (!baseConfig) {
             baseConfig = CLASH_CONFIG;
         }
@@ -60,6 +61,7 @@ export class ClashConfigBuilder extends BaseConfigBuilder {
         this.enableClashUI = enableClashUI;
         this.externalController = externalController;
         this.externalUiDownloadUrl = externalUiDownloadUrl;
+        this.landingChain = landingChain;
     }
 
     /**
@@ -118,6 +120,11 @@ export class ClashConfigBuilder extends BaseConfigBuilder {
         const existingProviders = this.getExistingProviderNames();
         const autoProviders = this.getProviderNames();
         return [...new Set([...existingProviders, ...autoProviders])];
+    }
+
+    addSelectors() {
+        super.addSelectors();
+        injectLandingChainIntoClashConfig(this.config, this.t, this.landingChain);
     }
 
     getProxies() {
