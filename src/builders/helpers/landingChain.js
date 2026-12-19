@@ -1,20 +1,14 @@
 /**
- * The 50 landing node is only injected for this deployment owner's JMS subscription.
- * The node endpoint itself is AES-GCM encrypted; its key is derived from the owner's
- * private JMS subscription URL, so neither the subscription URL nor the landing node
- * credentials appear in this public repository.
+ * The 50 landing node is injected only when the subscription URL carries the owner's
+ * private landing token. The node endpoint itself is AES-GCM encrypted; its key is
+ * derived from that token, so no landing credentials or token appear in this repository.
  */
 export const LANDING_NODE_NAME = '50落地-美西入口';
 export const LANDING_NODE_REMARK = '50落地';
 export const JMS_WEST_GROUP_NAME = 'JMS-美西自动';
 
-const OWNER_CONFIG_HASH = '47807b3cc3aa1f09a13eab1a934db0fec8b71d6d4dc738437368ef6a58f8dca4';
-const ENCRYPTED_LANDING = 'eyJpdiI6IjI1bCtjVnJZWlhib1c3MWUiLCJkYXRhIjoiTmxnZ1dKOTREeGNWQWM3ZFVkd0VaZlFUZnkxL0Q1SGJOL0xra0dPbzY3UVRzRmwzWXJNYTNlWHZNOTIrcytXY1ozYTdORGhvZUhMMThNZ1U2MlZ4MlhKZWN2NzF2Zk9tOGY2b2R3V3ROMjF6UVlCNExPZitJaWU0ZGpZUnRMOHhYd20rQXU2MElNOHZtWm5aL0JvRGdXSUFleUEwZmNGTVFPV3RvelV4NlRHQW9FWU9Wd1RkRWNQbGJ0MzMwM2VFdWZYWlRPVHhiRnpoWDg3empGSFR0MDFGMEp0TnAyKzBpTkp6MlZDZlNZY21EZz09In0=';
+const ENCRYPTED_LANDING = 'eyJpdiI6IkdqQzhwQ0h2akw5bEZrMjUiLCJkYXRhIjoic2lKMkR2TEtvTWp3RVl1TWlDTHFNVEVhOFdHSm9MWEJmenNZeUZpVndSbDk4ZC8xcmZSRVgxYXhVWkxPM2VNd0xZbUZpUnNWSXB2QmpLYzU3RU1LYkttaGppdkFhamw4eE5MYVZIRlVTWjZVOE0rbEwwTmpOU2dPZDZzZmtVSFdPZldEc0k2enRoZlFDZFJ2Yk5lcTBFamFibDhuV2VEZ3lMcFg2ZkVpUmpaNmFmRDRaVWJjNXM3STRxMFBQTlVQZHdHd2pqbUZ3NUZTenlPVkk5MEQzQUFSMFJzbDg4UjA4aEFGS3lvSStlRnVkdz09In0=';
 const JMS_WEST_KEYS = ['c62s1', 'c62s2', 'c62s3', 'c62s801'];
-
-function bytesToHex(buffer) {
-  return Array.from(new Uint8Array(buffer), b => b.toString(16).padStart(2, '0')).join('');
-}
 
 function base64ToBytes(value) {
   const binary = atob(value);
@@ -29,17 +23,13 @@ async function sha256(value) {
 }
 
 /**
- * Resolve the encrypted landing node only when the request config contains the owner's
- * exact JMS subscription URL. Any other JMS subscription receives no landing node.
+ * Resolve the encrypted landing node for requests carrying the owner's landing token.
+ * A missing or wrong token fails AES-GCM authentication and yields no landing node.
  */
-export async function resolveOwnerLandingChain(inputString) {
-  if (typeof inputString !== 'string' || inputString.trim() === '') return null;
-  const candidates = inputString.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  for (const candidate of candidates) {
-    const candidateHash = bytesToHex(await sha256(candidate));
-    if (candidateHash !== OWNER_CONFIG_HASH) continue;
-
-    const keyBytes = await sha256(`landing-key:${candidate}`);
+export async function resolveLandingChain(landingToken) {
+  if (typeof landingToken !== 'string' || landingToken.trim() === '') return null;
+  try {
+    const keyBytes = await sha256(`landing-key:${landingToken.trim()}`);
     const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
     const envelope = JSON.parse(atob(ENCRYPTED_LANDING));
     const plaintext = await crypto.subtle.decrypt(
@@ -48,8 +38,9 @@ export async function resolveOwnerLandingChain(inputString) {
       base64ToBytes(envelope.data)
     );
     return JSON.parse(new TextDecoder().decode(plaintext));
+  } catch (_) {
+    return null;
   }
-  return null;
 }
 
 export function isJmsWestNodeName(name) {

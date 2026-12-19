@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource hono/jsx */
 import { Hono } from 'hono';
-import { appendLandingToXraySubscription, resolveOwnerLandingChain } from '../builders/helpers/landingChain.js';
+import { appendLandingToXraySubscription, resolveLandingChain } from '../builders/helpers/landingChain.js';
 import { Layout } from '../components/Layout.jsx';
 import { Navbar } from '../components/Navbar.jsx';
 import { Form } from '../components/Form.jsx';
@@ -149,7 +149,7 @@ export function createApp(bindings = {}) {
                 baseConfig = await storage.getConfigById(configId);
             }
 
-            const landingChain = await resolveOwnerLandingChain(config);
+            const landingChain = await resolveLandingChain(c.req.query('landing'));
             const builder = new ClashConfigBuilder(
                 config,
                 selectedRules,
@@ -268,7 +268,7 @@ export function createApp(bindings = {}) {
         if (!inputString) {
             return c.text('Missing config parameter', 400);
         }
-        const landingChain = await resolveOwnerLandingChain(inputString);
+        const landingChain = await resolveLandingChain(c.req.query('landing'));
 
         const proxylist = inputString.split('\n');
         const finalProxyList = [];
@@ -345,7 +345,10 @@ export function createApp(bindings = {}) {
             if (!originalParam) return c.text('Short URL not found', 404);
 
             const url = new URL(c.req.url);
-            return c.redirect(`${url.origin}/${prefix}${originalParam}`);
+            const landingToken = url.searchParams.get('landing');
+            const separator = originalParam.includes('?') ? '&' : '?';
+            const landingSuffix = landingToken ? `${separator}landing=${encodeURIComponent(landingToken)}` : '';
+            return c.redirect(`${url.origin}/${prefix}${originalParam}${landingSuffix}`);
         } catch (error) {
             return handleError(c, error, runtime.logger);
         }

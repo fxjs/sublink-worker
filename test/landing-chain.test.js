@@ -7,7 +7,7 @@ import {
   LANDING_NODE_NAME,
   JMS_WEST_GROUP_NAME,
   buildLandingProxy,
-  resolveOwnerLandingChain,
+  resolveLandingChain,
   appendLandingToXraySubscription,
   injectLandingChainIntoClashConfig
 } from '../src/builders/helpers/landingChain.js';
@@ -89,8 +89,10 @@ describe('JMS landing chain injection', () => {
     expect((built['proxy-groups'] || []).some(g => g.name === JMS_WEST_GROUP_NAME)).toBe(false);
   });
 
-  it('resolves the encrypted landing only for the owner subscription URL', async () => {
-    expect(await resolveOwnerLandingChain('https://example.com/subscribe?token=other')).toBeNull();
+  it('resolves the encrypted landing only for the owner landing token', async () => {
+    expect(await resolveLandingChain('')).toBeNull();
+    expect(await resolveLandingChain('wrong-token')).toBeNull();
+    expect(await resolveLandingChain(undefined)).toBeNull();
   });
 
   it('inserts landing node at the front of existing selectors only once', () => {
@@ -130,7 +132,7 @@ describe('JMS landing chain injection', () => {
     expect(appendLandingToXraySubscription(withLanding, TEST_LANDING)).toHaveLength(2);
   });
 
-  it('GET /xray does not add a landing node for other subscriptions', async () => {
+  it('GET /xray does not add a landing node without the landing token', async () => {
     const app = createTestApp();
     const link = 'vless://11111111-2222-4333-8444-555555555555@192.0.2.10:443?security=tls#JMS-1%40c62s801.portablesubmarines.com%3A443';
     const res = await app.request(`http://localhost/xray?config=${encodeURIComponent(link)}`);
@@ -138,5 +140,21 @@ describe('JMS landing chain injection', () => {
     const decoded = Buffer.from(await res.text(), 'base64').toString('utf8');
     expect(decoded.split('\n')).toHaveLength(1);
     expect(decoded).not.toContain('@203.0.113.10:8443');
+  });
+
+  it('short link redirect forwards the landing query parameter', async () => {
+    const kv = new MemoryKVAdapter();
+    await kv.put('abc', '?config=https%3A%2F%2Fexample.com%2Fsub');
+    const app = createApp({
+      kv,
+      assetFetcher: null,
+      logger: console,
+      config: { configTtlSeconds: 60, shortLinkTtlSeconds: null }
+    });
+    const res = await app.request('http://localhost/c/abc?landing=test-token');
+    expect(res.status).toBe(302);
+    const location = res.headers.get('location');
+    expect(location).toContain('/clash?config=');
+    expect(location).toContain('&landing=test-token');
   });
 });
